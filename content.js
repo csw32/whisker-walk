@@ -158,7 +158,7 @@ export const STORIES = {
         ],
         star: {
           who: "indy",
-          read: ["The light goes silvery. A tabby cat made of starlight is sitting beside you. One eye is closed. The other is very bright.", "\"I'm Indy,\" says the star cat, purring, and it is the first purr you have heard all day. \"I only ever needed one eye. You just have to really look.\"", "Indy looks at something nearby. Then, softly as snow, the star cat is gone."],
+          read: ["The light goes silvery. A tabby cat made of starlight is sitting beside you. One eye is closed. The other is very bright.", "\"I'm Indy,\" she purrs, and it is the first purr you have heard all day. \"I only ever needed one eye. You just have to really look.\"", "Indy looks at something nearby. Then, softly as snow, she is gone."],
           ask: "Everyone find one tiny thing nobody else has noticed. It points the way. Add a treat.",
         },
         end: ["\"The one you want lives past the wild cats,\" says Seamus. \"In the quietest place there is.\"", "He walks with you as far as he dares. Then he does something very brave: he says goodbye out loud."],
@@ -185,7 +185,7 @@ export const STORIES = {
         guest: "hush",
         star: {
           who: "hoot", first: true,
-          read: ["Before you go in, a warm light curls around your paws. A tabby cat made of stars is grinning at you.", "\"Hello! I'm Hoot!\" \"I'm just here to say you're doing really well. Being scared and going anyway? That's the bravest kind of brave.\"", "Hoot gives each of you a starry head-bump, and fades with a wink."],
+          read: ["Before you go in, a warm light curls around your paws. A tabby cat made of stars is grinning at you.", "\"Hello! I'm Hoot,\" she says. \"I'm just here to say you're doing really well. Being scared and going anyway? That's the bravest kind of brave.\"", "She gives each of you a starry head-bump, and fades with a wink."],
           ask: "Everyone gets a real head-bump, hug or high five. Every cat heals one ouchie.",
           heal: true,
         },
@@ -232,6 +232,9 @@ export const GUESTS = {
   seamus: { name: "Seamus", coat: "tabby", line: "Shy, and knows every secret path" },
   indy: { name: "Indy", coat: "tabby", star: true, oneEye: true, line: "Star cat who sees what others miss" },
   hoot: { name: "Hoot", coat: "tabby", star: true, line: "Star cat who turns up just when you need a friend" },
+  floof: { name: "Floof", coat: "cream", fluffy: true, line: "Toughest cat in the street (according to Floof)" },
+  shadow: { name: "Shadow", coat: "black", line: "Small, shy, and looking for a home" },
+  penny: { name: "Penny", coat: "silver", line: "Old, chatty, and everybody's friend" },
   hush: { name: "The Hush", hush: true, line: "Small, misty and lonely" },
 };
 
@@ -254,6 +257,16 @@ export const KINDS = [
 ];
 
 const e = (who, say, ...acts) => ({ who, say, acts: acts.map(([label, trait, diff]) => ({ label, trait, diff })) });
+// Cats from the neighbourhood. They turn up under both "Cat" and "Surprise us".
+const NEIGHBOURS = [
+  { guest: "floof", ...e("Floof, the Toughest Cat in the World", "\"Stop right there. I'm Floof. I am extremely dangerous.\" A breeze goes by, and Floof turns into a giant dandelion. \"Do NOT say fluffy.\"", ["Pretend to be very, very scared", "heart", "easy"], ["Challenge Floof to a tough-cat contest", "paws", "normal"], ["Say something nice without using the word fluffy", "whiskers", "normal"]) },
+  { guest: "floof", ...e("Floof, guarding the path", "\"I fought a bin lorry once. It ran away.\" There is a leaf stuck in Floof's fur. And a twig. And possibly a small bird.", ["Ask Floof to be your bodyguard", "heart", "easy"], ["Get the twig out without Floof noticing", "whiskers", "hard"]) },
+  { guest: "shadow", ...e("Shadow, small and shy", "Two bright eyes are watching from a dark corner. \"Is your house warm?\" whispers Shadow. \"I'm only asking. For a friend.\"", ["Sit close by and slow-blink", "heart", "easy"], ["Work out what Shadow is really asking", "whiskers", "normal"], ["Show Shadow the way to the cosiest spot", "paws", "normal"]) },
+  { guest: "shadow", ...e("Shadow, who has packed a bag", "Shadow has a very small bag. Inside are one sock and half a biscuit. \"I could be useful,\" says Shadow. \"I'm good at being quiet.\"", ["Tell Shadow what your home is like", "heart", "easy"], ["Find a secret job only a small black cat could do", "whiskers", "normal"]) },
+  { guest: "penny", ...e("Penny, who knows everyone", "\"Hello, dears! Lovely to see you. Have I told you about the time I met a hedgehog? Sit down, sit down.\" Penny is old and a bit thin, with silver stripes and the kindest eyes.", ["Listen to the whole story", "heart", "easy"], ["Spot the clue hidden in Penny's story", "whiskers", "normal"]) },
+  { guest: "penny", ...e("Penny, having a little rest", "\"I'm not as quick as I was, dears, but I still know every cat in the Valley. Walk with me a minute?\"", ["Walk slowly beside Penny and chat", "heart", "easy"], ["Find Penny a sunny place to sit", "whiskers", "easy"], ["Fetch Penny something warm", "paws", "normal"]) },
+];
+
 export const ENCOUNTERS = {
   dog: [
     e("Sir Barks-a-Lot, Knight of the Path", "\"HALT! Nobody passes without the password! I have forgotten the password! HALT!\"", ["Invent a password so good he believes it", "heart", "normal"], ["Tiptoe past while he's shouting", "whiskers", "normal"], ["Zoom through his legs", "paws", "hard"]),
@@ -268,6 +281,7 @@ export const ENCOUNTERS = {
     e("A very grand bird with a very small kingdom", "\"Bow to me. This puddle, this twig and that bit of grass are all MINE.\"", ["Bow magnificently", "heart", "easy"], ["Cross its kingdom without touching the ground", "paws", "hard"]),
   ],
   cat: [
+    ...NEIGHBOURS,
     e("A cat who has seen everything", "\"I know who you are. I know where you've been. I know what you had for lunch.\"", ["Trade gossip", "heart", "normal"], ["Work out how it knows", "whiskers", "normal"]),
     e("The Champion of Sitting", "\"I have been sitting here for nine hours. Can you beat me?\"", ["Out-sit the champion", "heart", "normal"], ["Do something sillier than sitting", "paws", "easy"]),
     e("A cat on a secret mission", "\"Quick, act normal. More normal than that.\"", ["Act normal", "whiskers", "normal"], ["Create a distraction", "paws", "easy"], ["Offer to help", "heart", "easy"]),
@@ -344,6 +358,7 @@ export const ANYTHING = [
 ];
 
 export const SURPRISES = [
+  ...NEIGHBOURS,
   e("A sudden shower of leaves", "They swirl into the shape of an arrow, then a fish, then a rude face.", ["Catch one", "paws", "easy"], ["Follow the arrow", "whiskers", "normal"]),
   e("Archie, again", "\"Oh, it's you! I was just passing. Do you have any food? Is that food? What about that?\"", ["Find him something", "whiskers", "easy"], ["Distract him with a story", "heart", "normal"]),
   e("A stripy tail behind something", "It's Seamus, following you at a safe distance. He goes pink when you notice.", ["Invite him to walk with you", "heart", "easy"], ["Pretend you haven't seen him", "whiskers", "easy"]),

@@ -1,5 +1,5 @@
 // Offline cache. build.mjs fills in the version and file list.
-const VERSION = "e7585f6f43cd";
+const VERSION = "6bbb7797528b";
 const FILES = [
  "./",
  "app.js",

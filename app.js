@@ -57,8 +57,9 @@ function go(t) { tab = t; ownWords = false; render(); scrollTo(0, 0); }
 // ---------- drawing ----------
 const COAT = { tabby: ["#a9774a", "#5d3b20"], bw: ["#2a2d30", "#fff"], ginger: ["#ec8a35", "#b4551a"], grey: ["#8b979c", "#5b676c"],
   black: ["#2f3136", "#2f3136"], white: ["#fbfaf5", "#ded9cc"], calico: ["#fbfaf5", "#e58a3a"], siamese: ["#f0e2c8", "#5b4335"],
+  cream: ["#f6e7c6", "#d9b77e"], silver: ["#c3ccd2", "#77858e"],
   blue: ["#6bb4e6", "#2f73ad"], pink: ["#f4a3c0", "#c95f8a"] };
-function catSVG(coat, { star, oneEye, hush, sleepy } = {}) {
+function catSVG(coat, { star, oneEye, hush, sleepy, fluffy } = {}) {
   if (hush) return `<svg class="cat" viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="54" r="38" fill="#a9b8cc"/><circle cx="24" cy="40" r="15" fill="#a9b8cc"/><circle cx="75" cy="38" r="17" fill="#a9b8cc"/><circle cx="37" cy="52" r="7" fill="#22304d"/><circle cx="63" cy="52" r="7" fill="#22304d"/><circle cx="39" cy="50" r="2" fill="#fff"/><circle cx="65" cy="50" r="2" fill="#fff"/><path d="M44 68q6-5 12 0" stroke="#22304d" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`;
   const [a, b] = COAT[coat] || COAT.tabby, dark = coat === "black" || coat === "bw", ln = star ? "#ffe08a" : "#12382f";
   const eye = (x, shut) => shut ? `<path d="M${x - 8} 52q8 7 16 0" stroke="${dark ? "#fff" : "#1b1b1b"}" stroke-width="3" fill="none" stroke-linecap="round"/>`
@@ -69,7 +70,7 @@ function catSVG(coat, { star, oneEye, hush, sleepy } = {}) {
   else if (coat === "siamese") m = `<ellipse cx="50" cy="64" rx="19" ry="17" fill="${b}"/>`;
   else if (a !== b && coat !== "white") m = `<g stroke="${b}" stroke-width="4.5" stroke-linecap="round"><path d="M50 22v13M40 24l2 10M60 24l-2 10M17 56l11 2M18 67l11-2M83 56l-11 2M82 67l-11-2"/></g>`;
   const ear = coat === "siamese" ? b : a;
-  return `<svg class="cat" viewBox="0 0 100 100" aria-hidden="true"><g stroke="${ln}" stroke-width="3.5" stroke-linejoin="round"><path d="M18 42 17 8 43 24ZM82 42 83 8 57 24Z" fill="${ear}"/><path d="M50 21c-23 0-37 14-37 35 0 20 16 33 37 33s37-13 37-33c0-21-14-35-37-35Z" fill="${a}"/></g>${m}${eye(34, oneEye || sleepy)}${eye(66, sleepy)}<path d="M45 63h10l-5 6Z" fill="#e88a8f"/><path d="M50 69q-5 7-11 3M50 69q5 7 11 3" stroke="${dark && coat !== "bw" ? "#fff" : "#1b1b1b"}" stroke-width="2.6" fill="none" stroke-linecap="round"/>${star ? `<path d="m50 1 2 6 6 1-6 2-2 6-2-6-6-2 6-1Z" fill="#ffe08a"/>` : ""}</svg>`;
+  return `<svg class="cat" viewBox="0 0 100 100" aria-hidden="true">${fluffy ? `<path d="M50 14 60 21 73 18 79 30 92 36 90 50 98 61 89 71 88 85 74 86 64 97 50 91 36 97 26 86 12 85 11 71 2 61 10 50 8 36 21 30 27 18 40 21Z" fill="${b}" stroke="${ln}" stroke-width="3" stroke-linejoin="round"/>` : ""}<g stroke="${ln}" stroke-width="3.5" stroke-linejoin="round"><path d="M18 42 17 8 43 24ZM82 42 83 8 57 24Z" fill="${ear}"/><path d="M50 21c-23 0-37 14-37 35 0 20 16 33 37 33s37-13 37-33c0-21-14-35-37-35Z" fill="${a}"/></g>${m}${eye(34, oneEye || sleepy)}${eye(66, sleepy)}<path d="M45 63h10l-5 6Z" fill="#e88a8f"/><path d="M50 69q-5 7-11 3M50 69q5 7 11 3" stroke="${dark && coat !== "bw" ? "#fff" : "#1b1b1b"}" stroke-width="2.6" fill="none" stroke-linecap="round"/>${star ? `<path d="m50 1 2 6 6 1-6 2-2 6-2-6-6-2 6-1Z" fill="#ffe08a"/>` : ""}</svg>`;
 }
 const face = (c) => catSVG(c.coat, { sleepy: R.tuckered(c) });
 function portrait(id) {
@@ -190,7 +191,7 @@ function makeOptions(r) {
 
 function spotTab(g) {
   const e = g.enc;
-  if (e) return `<div class="row"><span style="font-size:52px;line-height:1" aria-hidden="true">${e.icon}</span><div class="grow"><p class="muted">You found...</p><h1>${esc(e.who)}</h1></div></div>
+  if (e) return `<div class="${e.guest ? "guest" : "row"}">${e.guest ? portrait(e.guest) : `<span style="font-size:52px;line-height:1" aria-hidden="true">${e.icon}</span>`}<div class="grow"><p class="muted">You found...</p><h1>${esc(e.who)}</h1></div></div>
     ${e.safe ? `<p class="small"><b>For real:</b> ${esc(e.safe)}</p>` : ""}
     <section class="card"><h3 class="muted">Read aloud</h3>${paras([e.say])}</section>
     <section class="card"><h2>What do you do?</h2>${e.acts.map(actBtn).join("")}${btn("ownidea", `<span class="ic" aria-hidden="true">💡</span><span class="grow">Our own idea<small>Anything goes</small></span>`)}</section>
@@ -207,7 +208,7 @@ function encounter(kind, thing) {
   const seen = G().met || [];
   const fresh = list.filter((x) => !seen.includes(x.who));
   const e = pick(fresh.length ? fresh : list);
-  return { kind, thing, key: e.who, icon: k?.icon || (kind === "any" ? "🔎" : "🎁"), safe: k?.safe || "", who: cap(e.who.replace("{x}", thing || "")), say: e.say, acts: e.acts };
+  return { kind, thing, key: e.who, guest: e.guest || "", icon: k?.icon || (kind === "any" ? "🔎" : "🎁"), safe: k?.safe || "", who: cap(e.who.replace("{x}", thing || "")), say: e.say, acts: e.acts };
 }
 
 function catsTab(g) {
