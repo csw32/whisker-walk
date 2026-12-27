@@ -1,5 +1,5 @@
 // Offline cache. build.mjs fills in the version and file list.
-const VERSION = "6bbb7797528b";
+const VERSION = "df5a98637325";
 const FILES = [
  "./",
  "app.js",
@@ -12,8 +12,13 @@ const FILES = [
  "img/hoot.webp",
  "img/hush.webp",
  "img/indy.webp",
+ "img/nip.webp",
+ "img/penny.webp",
+ "img/rumble.webp",
  "img/seamus.webp",
+ "img/shadow.webp",
  "manifest.webmanifest",
+ "more.js",
  "rules.js",
  "style.css"
 ];

@@ -1,3 +1,6 @@
+import { RUMBLE, EXTRA_GUESTS } from "./more.js";
+export { DARES, EXTRA_SCENES } from "./more.js";
+
 // Everything the game says. To add a story, copy the shape of "lostpurr" in STORIES.
 // {c} becomes the rolling cat's name. fx: ouch, treat, next (+1 die next roll), heal, star.
 
@@ -157,7 +160,7 @@ export const STORIES = {
           a("Make him laugh with a silly trick", "paws", "normal", "{c} falls over with a CRASH. Seamus goes up a tree.", "Seamus laughs, then gets hiccups, and now he can't sneak.", "Seamus snorts with laughter. He forgets to be scared.", "Seamus laughs so much that he does a trick too, and it's brilliant."),
         ],
         star: {
-          who: "indy",
+          who: "indy", first: true,
           read: ["The light goes silvery. A tabby cat made of starlight is sitting beside you. One eye is closed. The other is very bright.", "\"I'm Indy,\" she purrs, and it is the first purr you have heard all day. \"I only ever needed one eye. You just have to really look.\"", "Indy looks at something nearby. Then, softly as snow, she is gone."],
           ask: "Everyone find one tiny thing nobody else has noticed. It points the way. Add a treat.",
         },
@@ -209,6 +212,7 @@ export const STORIES = {
       },
     ],
   },
+  rumble: RUMBLE,
   free: {
     title: "Free walk",
     blurb: "No set story. Use Spot it! and see what happens.",
@@ -228,6 +232,7 @@ export const STORIES = {
 };
 
 export const GUESTS = {
+  ...EXTRA_GUESTS,
   archie: { name: "Archie", coat: "bw", line: "Always hungry" },
   seamus: { name: "Seamus", coat: "tabby", line: "Shy, and knows every secret path" },
   indy: { name: "Indy", coat: "tabby", star: true, oneEye: true, line: "Star cat who sees what others miss" },
@@ -240,7 +245,8 @@ export const GUESTS = {
 
 export const HOOT_RESCUE = "Starlight curls round {c} like a warm blanket. A tabby star cat winks. \"I'm Hoot. Not tired out on MY watch.\" All of {c}'s ouchies are gone.";
 export const REVIVES = ["Give them a real hug", "Everyone walk 20 steps in total silence", "Sing them a very quiet lullaby",
-  "Tell them three things they are good at", "Do your best cat stretch, all together", "Everyone slow-blink at them five times"];
+  "Tell them three things they are good at", "Do your best cat stretch, all together", "Everyone slow-blink at them five times",
+  "Carry them ten steps, or at least pretend to", "Everybody do the tuckered-out cat's silliest walk", "Make a circle round them and purr until they laugh"];
 
 export const KINDS = [
   { id: "dog", icon: "🐕", name: "Dog", safe: "Watch from here. Only stroke a dog if its owner says yes." },
@@ -370,4 +376,4 @@ export const SURPRISES = [
 export const QUESTIONS = ["Did you help somebody?", "Did everybody have fun?", "Did your cat learn something, or do something brave?"];
 
 // Pictures that exist in img/. Anything missing falls back to a drawn cat.
-export const PICTURES = ["cover", "archie", "seamus", "indy", "hoot", "hush"];
+export const PICTURES = ["cover", "archie", "seamus", "indy", "hoot", "hush", "penny", "shadow", "nip", "rumble"];

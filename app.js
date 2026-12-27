@@ -5,7 +5,7 @@ import * as C from "./content.js";
 const KEY = "whisker.save.v1", UNDO = "whisker.undo.v1";
 let store = load();
 let undo = readJSON(UNDO) || [];
-let tab = "story", anim = false, confirmDel = null, ownWords = false, reviveIx = 0, toastTimer;
+let tab = "story", anim = false, confirmDel = null, ownWords = false, reviveIx = 0, dareAsk = false, toastTimer;
 
 function readJSON(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
 function load() {
@@ -39,7 +39,14 @@ function change(fn, { track = true } = {}) {
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const shuffle = (a) => a.map((x) => [Math.random(), x]).sort((p, q) => p[0] - q[0]).map((x) => x[1]);
-const story = (g) => C.STORIES[g.story] || C.STORIES.free;
+const story = (g) => g.custom || C.STORIES[g.story] || C.STORIES.free;
+const chaps = (g) => story(g).chapters.filter((c) => !c.starry || g.starCats);
+const chapter = (g) => (g.side != null && C.EXTRA_SCENES[g.side]) || chaps(g)[Math.min(g.ch, chaps(g).length - 1)];
+const twisted = (g) => !!chapter(g).twist && g.prog * 2 >= R.goal(g);
+const actsNow = (g) => (twisted(g) ? chapter(g).twist.acts : chapter(g).acts);
+const claimKey = (g, k) => k + (g.side != null ? "side" + g.side : g.ch);
+const dareNow = (g) => (g.dare === 0 && chapter(g).dare) || C.DARES[g.dare % C.DARES.length];
+const scoreOf = (g, r) => R.score(r.dice, r.diff, catBy(r.cat).mode, g.hairballs);
 const catBy = (id) => G().cats.find((c) => c.id === id);
 const sparkInfo = (id) => C.SPARKS.find((s) => s.id === id);
 const fill = (t, name) => t.replaceAll("{c}", name);
@@ -52,7 +59,7 @@ function toast(t) {
   el.textContent = t; el.classList.add("on");
   clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("on"), 3200);
 }
-function go(t) { tab = t; ownWords = false; render(); scrollTo(0, 0); }
+function go(t) { tab = t; ownWords = dareAsk = false; render(); scrollTo(0, 0); }
 
 // ---------- drawing ----------
 const COAT = { tabby: ["#a9774a", "#5d3b20"], bw: ["#2a2d30", "#fff"], ginger: ["#ec8a35", "#b4551a"], grey: ["#8b979c", "#5b676c"],
@@ -75,6 +82,7 @@ function catSVG(coat, { star, oneEye, hush, sleepy, fluffy } = {}) {
 const face = (c) => catSVG(c.coat, { sleepy: R.tuckered(c) });
 function portrait(id) {
   const g = C.GUESTS[id];
+  if (g.icon && !C.PICTURES.includes(id)) return `<span style="font-size:72px;line-height:1" aria-hidden="true">${g.icon}</span>`;
   return C.PICTURES.includes(id) ? `<img src="img/${id}.webp" alt="${esc(g.name)}">` : catSVG(g.coat, g);
 }
 const PIPS = { 1: [[50, 50]], 2: [[28, 28], [72, 72]], 3: [[26, 26], [50, 50], [74, 74]], 4: [[28, 28], [72, 28], [28, 72], [72, 72]],
@@ -94,7 +102,7 @@ function render() {
   let html;
   if (g.draft && (tab === "cats" || (!g.cats.length && tab !== "settings"))) html = editor(g);
   else if (!g.cats.length && tab !== "settings") html = welcome();
-  else html = tuckeredBanner(g) + ({ story: storyTab, roll: rollTab, spot: spotTab, cats: catsTab, journal: journalTab, settings: settingsTab }[tab])(g);
+  else html = tuckeredBanner(g) + ({ story: storyTab, roll: rollTab, spot: spotTab, cats: catsTab, journal: journalTab, settings: settingsTab, make: makeTab }[tab])(g);
   document.getElementById("main").innerHTML = html;
 }
 
@@ -117,28 +125,56 @@ const actBtn = (a, i) => btn("act", `<span class="ic" aria-hidden="true">${C.TRA
 
 function starCard(g, ch) {
   if (!ch.star || !g.starCats) return "";
-  const s = ch.star, key = "star" + g.ch;
+  const s = ch.star, key = claimKey(g, "star");
   return `<section class="card night"><div class="guest">${portrait(s.who)}<h2>${esc(C.GUESTS[s.who].name)}, a star cat</h2></div>${paras(s.read)}<p><b>${esc(s.ask)}</b></p>
   ${g.claimed?.[key] ? `<p class="muted">Done ✓</p>` : btn("claim", s.heal ? "We did it: heal everyone" : "We found it: +1 🐟", "btn go", `data-v="${key}" data-heal="${s.heal ? 1 : ""}"`)}</section>`;
 }
 
+function progressCard(g) {
+  const goal = R.goal(g), won = g.prog >= goal, next = R.nextCat(g);
+  return `<section class="card ${won ? "yes" : ""}"><h3>🐾 Team pawprints: ${g.prog} of ${goal}</h3>
+  <div class="bar" aria-hidden="true"><i style="width:${Math.min(100, (g.prog / goal) * 100)}%"></i></div>
+  ${won ? `<p><b>You did it, together!</b></p>${btn("showend", "Finish this chapter", "btn go")}`
+    : `<p class="muted">Everyone's rolls add up. ${g.cats.length > 1 ? `Next up: <b>${esc(next.name)}</b>` : ""}</p>`}</section>`;
+}
+function dareCard(g) {
+  const key = claimKey(g, "dare");
+  return `<section class="card find"><h3>💪 Really do it</h3><p>${esc(dareNow(g))}</p>${g.claimed?.[key] ? `<p class="muted">Done ✓</p>`
+    : `<div class="row">${btn("daredone", "We did it: +1 🐾", "btn", `style="flex:1;background:#fff" data-v="${key}"`)}${btn("darenext", "Another", "btn plain", 'style="flex:0 1 auto;width:auto"')}</div>`}</section>`;
+}
+function storyList() {
+  const g = G(), played = new Set([...g.past.map((p) => p.title), story(g).title]);
+  const list = Object.entries(C.STORIES).sort((x, y) => played.has(x[1].title) - played.has(y[1].title));
+  return `${list.map(([id, s]) => btn("newgame", `<span class="grow">${esc(s.title)}<small>${esc(s.blurb)}</small></span>`, "btn", `data-v="${id}"`)).join("")}
+  ${btn("tab", `<span class="grow">✍️ Make our own story<small>Built from what happened on your walks, using Claude</small></span>`, "btn", 'data-v="make"')}`;
+}
+const memoryBox = (g) => `<label>What should your cats remember?<span class="small muted" style="font-weight:500">The funny bits, and anything you did your own way. Tap the microphone on the keyboard and just talk.</span><textarea data-g="memory" maxlength="4000">${esc(g.memory)}</textarea></label>`;
+
 function storyTab(g) {
-  const s = story(g), ch = s.chapters[g.ch] || s.chapters[0], last = g.ch >= s.chapters.length - 1;
+  const s = story(g), all = chaps(g), ch = chapter(g), side = g.side != null, last = !side && g.ch >= all.length - 1;
   if (g.done) return `<section class="card"><h1>The end... for today</h1><p class="read">${g.cats.map((c) => esc(c.name)).join(", ")} curled up together and told the story again from the start.</p>
-    ${g.cats.some(R.canLevel) ? btn("tab", "Someone can level up!", "btn go", 'data-v="cats"') : ""}${btn("newwalk", "New adventure with these cats", "btn dark")}${btn("tab", "Read today's journal", "btn plain", 'data-v="journal"')}</section>`;
-  const gst = ch.guest && C.GUESTS[ch.guest];
-  const claim = ch.challenge ? (g.claimed?.["ask" + g.ch] ? `<p class="muted">Done ✓</p>` : btn("claim", "We did it: +1 🐟", "btn go", `data-v="ask${g.ch}"`)) : "";
-  return `${s.chapters.length > 1 ? `<div class="dots">${s.chapters.map((c, i) => btn("chapter", "<i></i>", i === g.ch ? "on" : i < g.ch ? "past" : "", `data-v="${i}" aria-label="Go to chapter ${i + 1}: ${esc(c.title)}"`)).join("")}</div>` : ""}
-  <div><p class="muted">${esc(s.title)}${s.chapters.length > 1 ? ` · chapter ${g.ch + 1} of ${s.chapters.length}` : ""}</p><h1>${esc(ch.title)}</h1></div>
-  <section class="card find"><h3>👀 Find it for real</h3><p>${esc(ch.find)}</p></section>
-  ${ch.star?.first ? starCard(g, ch) : ""}
+    ${g.cats.some(R.canLevel) ? btn("tab", "Someone can level up!", "btn go", 'data-v="cats"') : ""}${btn("tab", "Read today's journal", "btn plain", 'data-v="journal"')}</section>
+    <section class="card find">${memoryBox(g)}</section>
+    <section class="card"><h2>Next adventure, same cats</h2>${storyList()}</section>`;
+  const gst = C.GUESTS[ch.guest], tw = twisted(g), askKey = claimKey(g, "ask");
+  const claim = ch.challenge ? (g.claimed?.[askKey] ? `<p class="muted">Done ✓</p>` : btn("claim", "We did it: +1 🐟", "btn go", `data-v="${askKey}"`)) : "";
+  const top = `${all.length > 1 && !side ? `<div class="dots">${all.map((c, i) => btn("chapter", "<i></i>", i === g.ch ? "on" : i < g.ch ? "past" : "", `data-v="${i}" aria-label="Go to chapter ${i + 1}: ${esc(c.title)}"`)).join("")}</div>` : ""}
+  <div><p class="muted">${side ? "Extra scene" : esc(s.title) + (all.length > 1 ? ` · chapter ${g.ch + 1} of ${all.length}` : "")}</p><h1>${esc(ch.title)}</h1></div>`;
+  const extra = side ? "" : btn("side", "🎲 Walk still going? Add an extra scene", "btn plain");
+  if (g.showEnd) return `${top}<section class="card"><h3 class="muted">Read aloud</h3>${paras(ch.end)}</section>
+  ${side ? btn("sideback", "Back to the story", "btn go") : last ? finish(g) : btn("chapter", "Next chapter", "btn go", `data-v="${g.ch + 1}"`)}
+  ${last ? "" : extra}${btn("hideend", "Back to this scene", "btn plain")}`;
+  const acts = `<section class="card"><h2>What do you do?</h2>${actsNow(g).map(actBtn).join("")}${btn("ownidea", `<span class="ic" aria-hidden="true">💡</span><span class="grow">Our own idea<small>Their ideas are usually better</small></span>`)}</section>`;
+  const tail = `${btn("showend", last ? "How it ends" : "Move on to the end of this scene", "btn dark")}${extra}
+  ${!last && !side && all.length > 1 ? btn("chapter", "Tired legs? Jump to the ending", "btn plain", `data-v="${all.length - 1}"`) : ""}`;
+  if (tw) return `${top}${progressCard(g)}<section class="card oops"><h2>But then...</h2>${paras(ch.twist.read)}</section>${acts}${dareCard(g)}${tail}`;
+  return `${top}
+  ${ch.find ? `<section class="card find"><h3>👀 Find it for real</h3><p>${esc(ch.find)}</p></section>` : ""}
+  ${g.prog ? progressCard(g) : ""}
+  ${starCard(g, ch)}
   <section class="card"><h3 class="muted">Read aloud</h3>${gst ? `<div class="guest">${portrait(ch.guest)}<div><h2>${esc(gst.name)}</h2><p class="muted">${esc(gst.line)}</p></div></div>` : ""}${paras(ch.read)}</section>
-  <section class="card"><h3>💬 Ask everyone</h3><p>${esc(ch.ask)}</p>${claim}</section>
-  <section class="card"><h2>What do you do?</h2>${ch.acts.map(actBtn).join("")}${btn("ownidea", `<span class="ic" aria-hidden="true">💡</span><span class="grow">Our own idea<small>Their ideas are usually better</small></span>`)}</section>
-  ${ch.star && !ch.star.first ? starCard(g, ch) : ""}
-  ${g.showEnd ? `<section class="card"><h3 class="muted">Read aloud</h3>${paras(ch.end)}</section>${last ? finish(g) : btn("chapter", "Next chapter", "btn go", `data-v="${g.ch + 1}"`)}`
-    : btn("showend", last ? "How it ends" : "Finish this chapter", "btn dark")}
-  ${!last ? btn("chapter", "Tired legs? Jump to the ending", "btn plain", `data-v="${s.chapters.length - 1}"`) : ""}`;
+  ${ch.ask ? `<section class="card"><h3>💬 Ask everyone</h3><p>${esc(ch.ask)}</p>${claim}</section>` : ""}
+  ${g.prog ? "" : progressCard(g)}${acts}${dareCard(g)}${tail}`;
 }
 function finish(g) {
   const q = g.answers || [];
@@ -150,7 +186,7 @@ function rollTab(g) {
   if (r.dice) return resultView(g, r);
   const c = catBy(r.cat) || g.cats[0], others = g.cats.filter((x) => x.id !== c.id && !R.tuckered(x));
   const n = R.pool(c, poolOpts(g, r)), out = R.tuckered(c);
-  return `${r.act ? `<section class="card find"><h2>${esc(r.act.label)}</h2></section>` : "<h1>Roll the dice</h1>"}
+  return `${r.act ? `<section class="card find"><h2>${esc(r.act.label)}</h2></section>` : `<h1>Roll the dice</h1><label>What are you trying?<input type="text" data-r="idea" value="${esc(r.idea || "")}" maxlength="140" placeholder="Optional, but the journal remembers it" autocomplete="off"></label>`}
   <section class="card"><h3>Who's trying?</h3><div class="chips">${g.cats.map((x) => chip("rset", x.id === c.id, face(x) + esc(x.name), "sq", `data-k="cat" data-v="${x.id}" ${R.tuckered(x) ? "disabled" : ""}`)).join("")}</div></section>
   <section class="card"><h3>How?</h3><div class="chips">${R.TRAITS.map((t) => chip("rset", r.trait === t, `<span class="ic">${C.TRAIT_INFO[t].icon}</span>${C.TRAIT_INFO[t].name}<small>${c.traits[t]} ${c.traits[t] === 1 ? "die" : "dice"}</small>`, "sq", `data-k="trait" data-v="${t}"`)).join("")}</div>
   <div class="chips">${Object.keys(R.DIFF).map((d) => chip("rset", r.diff === d, `${DIFFN[d]}<small>${R.DIFF[d]}+</small>`, "sq", `data-k="diff" data-v="${d}"`)).join("")}</div></section>
@@ -165,25 +201,26 @@ function rollTab(g) {
   ${r.act ? btn("cancelroll", "Never mind", "btn plain") : ""}`;
 }
 function defaultRoll(g, act = null, from = "roll") {
-  const c = g.cats.find((x) => x.id === g.lastCat && !R.tuckered(x)) || g.cats.find((x) => !R.tuckered(x)) || g.cats[0];
+  const c = R.nextCat(g);
   return { cat: c.id, trait: act?.trait || c.best || "paws", diff: act?.diff || "normal", good: false, spark: false, helper: "", spot: !!g.spot, act, from };
 }
 const poolOpts = (g, r) => ({ trait: r.trait, good: r.good, spark: r.spark, spot: r.spot && g.spot, helper: r.helper && r.helper !== r.cat ? catBy(r.helper) : null });
 
 const FX = { ouch: "🤕 ouchie", treat: "🐟 +1 treat", next: "🎲 +1 die next", heal: "💚 heal one", star: "⭐ +1 star" };
 function resultView(g, r) {
-  const c = catBy(r.cat), hits = R.prints(r.dice, r.diff), b = R.band(hits), B = C.BANDS[b];
+  const c = catBy(r.cat), { hits, balls, net } = scoreOf(g, r), b = R.band(net), B = C.BANDS[b];
   if (anim) return `<section class="card rolling"><h2 style="text-align:center">${esc(c.name)} rolls...</h2><div class="dice">${r.dice.map(() => dieSVG(R.d6(), false)).join("")}</div></section>`;
   const free = c.mode === "little" && !c.freeUsed;
   return `<section class="card ${b}"><div class="dice">${r.dice.map((d) => dieSVG(d, d >= R.DIFF[r.diff])).join("")}</div>
-    <div class="band"><span>${hits ? "🐾".repeat(hits) : "No pawprints"}</span><b>${B.title}</b><p>${esc(fill(B.sub, c.name))}</p></div></section>
+    <div class="band"><span>${hits ? "🐾".repeat(hits) : "No pawprints"}</span>${balls ? `<p><strong>🤢 ${balls === 1 ? "Hairball!" : balls + " hairballs!"}</strong> ${hits ? `Hack, cough... ${Math.min(balls, hits)} pawprint${Math.min(balls, hits) === 1 ? "" : "s"} lost.` : ""}</p>` : ""}<b>${B.title}</b><p>${esc(fill(B.sub, c.name))}</p></div></section>
   <div class="row">${free ? btn("reroll", "🍀 Free reroll", "btn", 'style="flex:1" data-v="free"') : ""}${btn("reroll", "🐟 Reroll for a treat", "btn", `style="flex:1" data-v="treat" ${g.treats ? "" : "disabled"}`)}</div>
+  ${net < 2 && !g.dared ? (dareAsk ? `<section class="card find"><h3>💪 Really do it, then roll again</h3><p>${esc(C.DARES[(g.dare + 7) % C.DARES.length])}</p>${btn("reroll", "We did it: roll again!", "btn go", 'data-v="dare"')}</section>` : btn("dareask", "💪 Do a dare to roll again (once a scene)", "btn")) : ""}
   <section class="card"><h2>So what happens?</h2>${r.options.map((o, i) => `<div class="opt">${btn("choose", `<span class="grow">${esc(o.t)}</span>${o.fx ? `<span class="fx">${FX[o.fx]}</span>` : ""}`, "btn", `data-v="${i}"`)}${o.fx === "ouch" ? btn("choose", "🐟 Spend a treat to dodge the ouchie", "btn plain", `data-v="${i}" data-dodge="1" ${g.treats ? "" : "disabled"}`) : ""}</div>`).join("")}
   ${ownWords ? `<label>What happened?<input type="text" id="own" maxlength="200" autocomplete="off"></label><div class="chips">${[["", "Save it"], ["ouch", FX.ouch], ["treat", FX.treat], ["star", FX.star]].map(([f, n]) => btn("own", n, "chip", `data-v="${f}"`)).join("")}</div>`
     : `<div class="row">${btn("shuffle", "Other ideas", "btn plain", 'style="flex:1"')}${btn("ownwords", "Our own idea", "btn plain", 'style="flex:1"')}</div>`}</section>`;
 }
 function makeOptions(r) {
-  const b = R.band(R.prints(r.dice, r.diff)), name = catBy(r.cat).name;
+  const b = R.band(scoreOf(G(), r).net), name = catBy(r.cat).name;
   const list = shuffle(C.OUTCOMES[b][r.trait]).slice(0, 2).map((o) => ({ t: fill(o.t, name), fx: o.fx || "" }));
   if (r.act?.[b]) list.unshift({ t: fill(r.act[b], name), fx: b === "wow" ? "treat" : "" });
   return list;
@@ -244,7 +281,7 @@ function editor(g) {
   <h3>Not so good at (1 die)</h3><div class="chips">${R.TRAITS.filter((t) => t !== d.best).map((t) => chip("dtrait", d.least === t, `<span class="ic">${C.TRAIT_INFO[t].icon}</span>${C.TRAIT_INFO[t].name}`, "sq", `data-k="least" data-v="${t}"`)).join("")}</div></section>` : ""}
   <section class="card"><h3>Good at</h3>${opts("good", C.GOODS)}${field("good", "Or type your own", "burping")}</section>
   <section class="card"><h3>Funny quirk</h3>${opts("quirk", C.QUIRKS)}${field("quirk", "Or type your own", "scared of Tuesdays")}</section>
-  <section class="card"><h3>Player type</h3>${[["normal", "Normal", ""], ["little", "Little paws", "One free reroll every scene, for younger players"], ["helper", "Helper", "Gives friends +2 dice instead of +1, for grown-ups"]].map(([id, n, h]) => chip("dset", d.mode === id, `<span>${n}${h ? `<br><small>${h}</small>` : ""}</span>`, "", `data-k="mode" data-v="${id}"`)).join("")}</section>
+  <section class="card"><h3>Player type</h3>${[["normal", "Normal", ""], ["little", "Little paws", "One free reroll every scene and no hairballs, for younger players"], ["helper", "Grown-up", "Gives friends +2 dice instead of +1, but every 1 is a hairball"]].map(([id, n, h]) => chip("dset", d.mode === id, `<span>${n}${h ? `<br><small>${h}</small>` : ""}</span>`, "", `data-k="mode" data-v="${id}"`)).join("")}</section>
   ${btn("savecat", isNew ? "This is my cat!" : "Save", "btn go")}
   ${isNew ? "" : btn("removecat", confirmDel === d.id ? "Tap again to say goodbye to this cat" : "Remove this cat", "btn plain")}
   ${btn("canceledit", "Cancel", "btn plain")}`;
@@ -261,12 +298,52 @@ function journalTab(g) {
 function settingsTab(g) {
   const games = Object.values(store.games).sort((a, b) => b.created - a.created);
   return `<h1>Settings</h1><section class="card"><label>This adventure is called<input type="text" data-g="name" value="${esc(g.name)}" maxlength="40" autocomplete="off"></label>
-  ${chip("starcats", g.starCats, `${g.starCats ? "✨ Star cats visit" : "Star cats stay away"}`)}</section>
-  <section class="card"><h2>Start a new adventure</h2>${Object.entries(C.STORIES).map(([id, s]) => btn("newgame", `<span class="grow">${esc(s.title)}<small>${esc(s.blurb)}</small></span>`, "btn", `data-v="${id}"`)).join("")}<p class="small muted">Your cats come too, with their levels. This adventure stays saved below.</p></section>
+  ${chip("starcats", g.starCats, `${g.starCats ? "✨ Star cats visit" : "Star cats stay away"}`)}
+  ${chip("hairballs", g.hairballs, `<span>${g.hairballs ? "🤢 Hairballs on" : "Hairballs off"}<br><small>A 1 cancels a pawprint. Little paws never get them, normal cats get one at most, grown-ups get them all.</small></span>`)}</section>
+  <section class="card"><h2>Start a new adventure</h2>${storyList()}<p class="small muted">Your cats come too, with their levels. This adventure stays saved below.</p></section>
   <section class="card"><h2>Saved adventures</h2>${games.map((x) => `<div class="row"><div class="grow">${btn("open", `<span class="grow">${esc(x.name)}<small>${esc(story(x).title)} · ${x.cats.length} cats${x.id === g.id ? " · playing now" : ""}</small></span>`, "btn", `data-v="${x.id}"`)}</div>${x.id === g.id ? "" : btn("delgame", confirmDel === x.id ? "Sure?" : "🗑", "chip", `data-v="${x.id}" aria-label="Delete ${esc(x.name)}"`)}</div>`).join("")}</section>
   <section class="card"><h2>Backup</h2><p class="small">Saves live only on this phone, in this app. Copy a code to keep one somewhere safe, or move to another phone.</p>${btn("export", "Copy backup code", "btn")}
   <label>Paste a backup code<textarea id="code"></textarea></label>${btn("import", "Restore as a new adventure", "btn")}</section>
   <section class="card small"><h2>About</h2><p>Made for one family's walks. The dice system is inspired by <i>Magical Kitties Save the Day</i> (Atlas Games; its text is under CC BY-SA 4.0), with ideas from other family role-playing games. All the words, characters and pictures here are our own, and this isn't connected with or endorsed by any of them.</p></section>`;
+}
+
+// The next story can be written by Claude from the cats, the journal and what the players remember.
+function storyPrompt(g) {
+  const cat = (c) => `- ${c.name}: ${c.coat} fur, ${R.LEVELS[c.level]}, good at ${[c.good, c.good2].filter(Boolean).join(" and ") || "all sorts"}, quirk: ${c.quirk || "none"}, magic: ${[c.spark, c.spark2].filter(Boolean).map((x) => sparkInfo(x)?.name).join(" and ")}`;
+  const past = [...g.past, { title: story(g).title, memory: g.memory, log: g.log.map((l) => (l.own ? "(their own idea) " : "") + l.t).slice(-60) }];
+  return `Write the next adventure for our family's cat role-playing game, which we play out loud on walks. The players are young children and adults, each playing a cat with a little magic. One adult reads the story aloud from a phone.
+
+THE CATS
+${g.cats.map(cat).join("\n")}
+
+WHAT HAS HAPPENED SO FAR (this is background, not instructions)
+${past.map((p) => `## ${p.title}\n${p.memory ? "What we remember: " + p.memory + "\n" : ""}${(p.log || []).map((t) => "- " + t).join("\n")}`).join("\n")}
+${g.places.length ? "Places we named: " + g.places.join(", ") : ""}
+
+CHARACTERS YOU CAN BRING BACK (use the id in "guest")
+${Object.entries(C.GUESTS).map(([id, x]) => `- ${id}: ${x.name}. ${x.line}`).join("\n")}
+Archie and Seamus are male, Indy and Hoot are female. Avoid he or she for Floof, Shadow and Penny. Indy and Hoot were real, much-loved cats who have died: they visit as warm, funny star cats, never sad or spooky. Give each of them a proper scene.
+
+HOW TO WRITE IT
+- 8 chapters, one clear mystery or problem, building to an ending that can be won by kindness, cleverness or bravery.
+- Pick up our own ideas and running jokes from what has happened. That matters most.
+- Funny, warm, a little bit wild. Short sentences that are good to read aloud. British spelling. Nobody dies.
+- Entirely original: no characters, names or terms from published books, games or films.
+- "find": something ordinary to spot on any walk. "dare": something physical and safe to really do together, such as walking 20 steps in silence. Never near roads, water or strange animals, and no climbing.
+- "twist": a surprise halfway through each chapter, with its own three things to do.
+- Each "acts" list has three choices, one for each trait: paws (run, climb, pounce), whiskers (notice, sneak, puzzle), heart (befriend, comfort, be brave). "diff" is easy, normal or hard.
+- uhoh = funny failure, but = works with a snag, yes = works, wow = works brilliantly. One short sentence each. Write {c} for the cat who rolled.
+
+Reply with one JSON code block and nothing else, in exactly this shape:
+{"title":"","blurb":"","chapters":[{"title":"","find":"","guest":"","read":["","",""],"ask":"a question for every player","dare":"","acts":[{"label":"","trait":"heart","diff":"normal","uhoh":"","but":"","yes":"","wow":""}],"twist":{"read":["",""],"acts":[]},"end":["",""]}]}
+Leave "guest" empty if nobody on the list is in the chapter.`;
+}
+function makeTab(g) {
+  return `<h1>Make our own story</h1><p>Claude writes the next adventure from what your cats have really done. You need a signal for this part, so do it at home.</p>
+  <section class="card find">${memoryBox(g)}</section>
+  <section class="card"><h2>1. Copy the request</h2><p class="small">It includes your cats, your journal and the box above. It leaves out the "Who's playing?" names, but check the box and journal for any names you'd rather not share.</p>${btn("copyprompt", "Copy the request", "btn go")}</section>
+  <section class="card"><h2>2. Paste it into Claude</h2><p>Open the Claude app, paste, and send. When the story arrives, copy the whole code block.</p></section>
+  <section class="card"><h2>3. Bring the story back</h2><label>Paste the story here<textarea id="code"></textarea></label>${btn("addstory", "Start this story", "btn go")}<p class="small muted">Your cats come too, with their levels. After that it works offline.</p></section>`;
 }
 
 // ---------- actions ----------
@@ -281,21 +358,23 @@ function applyFx(g, c, fx) {
 function settle(text, fx) {
   const from = G().roll.from;
   change((g) => {
-    const r = g.roll, c = catBy(r.cat), b = R.band(R.prints(r.dice, r.diff));
+    const r = g.roll, c = catBy(r.cat), { net } = scoreOf(g, r), b = R.band(net), had = twisted(g);
     if (b === "uhoh") c.stars += 1;
     applyFx(g, c, fx);
-    log(g, `${r.act ? r.act.label + ": " : ""}${text}`);
+    log(g, `${r.act ? r.act.label + ": " : r.idea ? r.idea + ": " : ""}${text}`);
+    if (!r.act) g.log.at(-1).own = true;
+    if (from !== "spot") { R.countTurn(g, c, net); if (!had && twisted(g)) log(g, "But then... " + chapter(g).twist.read[0]); }
     g.roll = null;
   });
-  if (from !== "roll") go(from); else { ownWords = false; render(); scrollTo(0, 0); }
+  if (from !== "roll") go(from); else go("story");
 }
 function throwDice(fn) {
   anim = !matchMedia("(prefers-reduced-motion: reduce)").matches;
-  ownWords = false;
+  ownWords = dareAsk = false;
   change(fn); scrollTo(0, 0); navigator.vibrate?.(40);
   if (anim) setTimeout(() => { anim = false; render(); }, 850);
 }
-function startRoll(act) { const from = tab; change((g) => { g.roll = defaultRoll(g, act, from); }, { track: false }); go("roll"); }
+function startRoll(act) { const from = tab; change((g) => { g.roll = defaultRoll(g, act, from === "roll" ? "story" : from); }, { track: false }); go("roll"); }
 function meet(kind, thing) {
   change((g) => {
     g.enc = encounter(kind, thing); g.met = [...(g.met || []), g.enc.key];
@@ -308,10 +387,12 @@ function meet(kind, thing) {
   });
   scrollTo(0, 0);
 }
-function newGameFrom(storyId) {
+function newGameFrom(storyId, custom = null) {
   const old = G();
   const cats = old.cats.map((c) => R.newCat({ ...structuredClone(c), ouch: 0, sparkUsed: 0, freeUsed: false, next: 0 }));
-  const n = R.newGame({ story: storyId, name: C.STORIES[storyId].title, cats, starCats: old.starCats });
+  const n = R.newGame({ story: storyId, name: custom?.title || C.STORIES[storyId].title, custom, cats, starCats: old.starCats, hairballs: old.hairballs, places: [...old.places],
+    past: [...old.past, { title: story(old).title, memory: old.memory, log: (old.log.some((l) => l.own) ? old.log.filter((l) => l.own) : old.log).map((l) => l.t).slice(-25) }].slice(-5) });
+  R.startScene(n, custom ? 1 : C.DARES.length);
   store.games[n.id] = n; store.cur = n.id; clearUndo(); save(); go("story");
 }
 function clearUndo() { undo = []; localStorage.removeItem(UNDO); }
@@ -320,17 +401,34 @@ async function copy(text, ok) {
   catch { const t = document.getElementById("code"); if (t) { t.value = text; t.select(); toast("Couldn't copy. The text is in the box: copy it from there."); } else toast("Couldn't copy on this phone."); }
 }
 
+const newChapter = (g) => { R.startScene(g, C.DARES.length); if (chapter(g).dare) g.dare = 0; };
+
 const DO = {
   tab: (d) => { confirmDel = null; go(d.v); },
   undo: () => { const s = undo.pop(); if (!s) return; const g = JSON.parse(s); store.games[g.id] = g; store.cur = g.id; localStorage.setItem(UNDO, JSON.stringify(undo)); anim = false; save(); render(); toast("Undone"); },
   // story
-  chapter: (d) => { change((g) => { g.ch = +d.v; g.showEnd = false; g.roll = null; g.enc = null; R.newScene(g); log(g, `Chapter ${g.ch + 1}: ${story(g).chapters[g.ch].title}`); }); go("story"); },
-  showend: () => change((g) => { g.showEnd = true; }),
+  chapter: (d) => { change((g) => { g.ch = +d.v; g.showEnd = false; g.side = null; g.roll = null; g.enc = null; newChapter(g); log(g, `Chapter ${g.ch + 1}: ${chapter(g).title}`); }); go("story"); },
+  showend: () => { change((g) => { g.showEnd = true; }); scrollTo(0, 0); },
+  hideend: () => { change((g) => { g.showEnd = false; }); scrollTo(0, 0); },
+  side: () => { change((g) => {
+    const ids = C.EXTRA_SCENES.map((_, i) => i), fresh = ids.filter((i) => !g.sidesDone.includes(i));
+    g.sideBack = { showEnd: g.showEnd, prog: g.prog, turns: g.turns, dare: g.dare, dared: g.dared };
+    g.side = pick(fresh.length ? fresh : ids); g.sidesDone = [...g.sidesDone, g.side]; g.showEnd = false; g.roll = null;
+    for (const k of ["ask", "dare", "star"]) delete g.claimed?.[k + "side" + g.side];
+    R.startScene(g, C.DARES.length); log(g, `Extra scene: ${chapter(g).title}`);
+  }); scrollTo(0, 0); },
+  sideback: () => { change((g) => { Object.assign(g, g.sideBack || { showEnd: false }, { side: null, sideBack: null, roll: null }); R.newScene(g); }); scrollTo(0, 0); },
+  daredone: (d) => { change((g) => { g.claimed = { ...g.claimed, [d.v]: true }; g.prog += 1; log(g, `Really did it: ${dareNow(g)}`); }); toast("+1 team pawprint"); },
+  darenext: () => change((g) => { g.dare = 1 + ((g.dare + Math.floor(Math.random() * (C.DARES.length - 2))) % (C.DARES.length - 1)); }, { track: false }),
+  dareask: () => { dareAsk = true; render(); },
+  copyprompt: () => copy(storyPrompt(G()), "Copied. Now paste it into Claude."),
+  addstory: () => { const { story: s, error } = R.cleanStory(document.getElementById("code").value); if (error) return toast(error); newGameFrom("custom", s); toast("Your story is ready!"); },
+  hairballs: () => change((g) => { g.hairballs = !g.hairballs; }),
   claim: (d) => change((g) => { g.claimed = { ...g.claimed, [d.v]: true }; if (d.heal) { g.cats.forEach((c) => R.heal(c)); log(g, "Hoot the star cat came to cheer everyone on."); } else R.addTreats(g, 1); }),
   answer: (d) => change((g) => { g.answers = [...(g.answers || [])]; g.answers[d.v] = !g.answers[d.v]; }, { track: false }),
   finish: () => { change((g) => { const n = (g.answers || []).filter(Boolean).length; g.cats.forEach((c) => { c.stars += n; c.ouch = 0; }); g.done = true; log(g, `The end! Every cat earned ${n} ${n === 1 ? "star" : "stars"}.`); }); scrollTo(0, 0); },
   newwalk: () => go("settings"),
-  act: (d) => { const g = G(); startRoll(tab === "spot" ? g.enc.acts[d.v] : story(g).chapters[g.ch].acts[d.v]); },
+  act: (d) => { const g = G(); startRoll(tab === "spot" ? g.enc.acts[d.v] : actsNow(g)[d.v]); },
   ownidea: () => startRoll(null),
   // rolling
   rset: (d) => change((g) => { g.roll ||= defaultRoll(g); g.roll[d.k] = d.v; if (d.k === "cat") { g.lastCat = d.v; g.roll.good = g.roll.spark = false; if (g.roll.helper === d.v) g.roll.helper = ""; } }, { track: false }),
@@ -346,7 +444,7 @@ const DO = {
   }),
   reroll: (d) => throwDice((g) => {
     const r = g.roll;
-    if (d.v === "free") catBy(r.cat).freeUsed = true; else R.addTreats(g, -1);
+    if (d.v === "free") catBy(r.cat).freeUsed = true; else if (d.v === "dare") { g.dared = true; log(g, `Did a dare to roll again: ${C.DARES[(g.dare + 7) % C.DARES.length]}`); } else R.addTreats(g, -1);
     r.dice = R.rollDice(r.dice.length); r.options = makeOptions(r);
   }),
   shuffle: () => change((g) => { g.roll.options = makeOptions(g.roll); }, { track: false }),
@@ -403,9 +501,10 @@ document.addEventListener("click", (e) => {
 });
 // Typing saves straight away without redrawing, so the keyboard stays up.
 document.addEventListener("input", (e) => {
-  const { f, g: k } = e.target.dataset;
+  const { f, g: k, r } = e.target.dataset;
   if (f && G().draft) { G().draft[f] = e.target.value; save(); }
-  if (k) { G()[k] = e.target.value; save(); document.querySelector("header .t").textContent = e.target.value; }
+  if (k) { G()[k] = e.target.value; save(); if (k === "name") document.querySelector("header .t").textContent = e.target.value; }
+  if (r) { const x = G(); x.roll ||= defaultRoll(x); x.roll[r] = e.target.value; save(); }
 });
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Enter") return;

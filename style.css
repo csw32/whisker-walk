@@ -79,3 +79,5 @@ ul.log li{border-left:4px solid var(--gold);padding-left:12px;overflow-wrap:anyw
 #toast.on{opacity:1;transform:none}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .stick{position:sticky;bottom:calc(88px + env(safe-area-inset-bottom));z-index:3;box-shadow:0 0 0 6px var(--bg)}
+.bar{height:16px;border-radius:9px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--gold);border-radius:9px}
