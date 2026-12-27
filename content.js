@@ -355,4 +355,4 @@ export const SURPRISES = [
 export const QUESTIONS = ["Did you help somebody?", "Did everybody have fun?", "Did your cat learn something, or do something brave?"];
 
 // Pictures that exist in img/. Anything missing falls back to a drawn cat.
-export const PICTURES = [];
+export const PICTURES = ["cover", "archie", "seamus", "indy", "hoot", "hush"];
